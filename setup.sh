@@ -1,11 +1,14 @@
 #!/bin/sh
 
-set -e
+#BASEURL="https://geo.mirror.pkgbuild.com/iso/latest/"
+BASEURL="http://mirrors.ic.unicamp.br/archlinux/iso/latest/"
 
 BUILD="build"
-ROOT="$(pwd)/${BUILD}/root.x86_64"
+PRJDIR="$(pwd)"
+ROOT="${PRJDIR}/${BUILD}/root.x86_64"
 TARBALL="archlinux-bootstrap-x86_64.tar.zst"
-IMGURL="https://geo.mirror.pkgbuild.com/iso/latest/${TARBALL}"
+IMGURL="${BASEURL}/${TARBALL}"
+CHRUN="${PRJDIR}/chrun.sh"
 
 detect_priv_escalation_tool(){
 	if which doas 2>/dev/null 1>/dev/null; then
@@ -18,27 +21,41 @@ detect_priv_escalation_tool(){
 	fi
 }
 
-copy_entry(){
-	cp "$1" "${ROOT}/$2"
+copy_root(){
+	${ASROOT} cp "$1" "${ROOT}/$2"
 }
 
-install_entry(){
-	install "$1" "${ROOT}/$2"
+install_root(){
+	${ASROOT} install "$1" "${ROOT}/$2"
+}
+
+fetch_if_missing(){
+	test -f "${TARBALL}.sig" || curl -LO "${IMGURL}.sig"
+	( test -f "${TARBALL}" && \
+	       	echo "Checking cached file ${TARBALL}" && \
+		gpg --verify "${TARBALL}.sig" ) || {
+		echo "Downloading file ${TARBALL}..."; \
+		curl -LO "${IMGURL}"; } 
+
+	( gpg --verify "${TARBALL}.sig" && echo "Signature okay" ) || \
+		echo "Signature check failed"
 }
 
 ASROOT="$(detect_priv_escalation_tool)"
 
-mkdir -p "${ROOT}"
-cd "${ROOT}"
+gpg --recv-keys 0x9741E8AC
 
-curl -LO "${IMGURL}"
-tar -xvsf "${TARBALL}"
+mkdir -p "${BUILD}"
+cd "${BUILD}" &&
 
-cd ..
+fetch_if_missing || exit 1
+"${ASROOT}" tar -xf "${TARBALL}" || exit 1
+
+cd "${PRJDIR}"
 
 copy_root mirrorlist /etc/pacman.d
 copy_root /etc/resolv.conf /etc/
 
 install_root init.sh /
 
-"${ASROOT}" chroot "${ROOT}" /init.sh
+"${ASROOT}" "${CHRUN}" "${ROOT}" /init.sh
