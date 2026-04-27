@@ -12,4 +12,4 @@ pacman-key --init
 pacman-key --populate archlinux
 
 echo "Installing base packages"
-pacman -Sy --needed base base-devel
+pacman -Sy --needed base base-devel man-db vim
